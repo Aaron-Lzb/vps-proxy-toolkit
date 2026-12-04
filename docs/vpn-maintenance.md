@@ -10,21 +10,38 @@ Install with `sudo apt update && sudo apt install vnstat`, then run `sudo system
 
 Hysteria2 uses UDP 443; an independently installed Xray VLESS + REALITY service uses TCP 443. They can coexist because TCP and UDP are separate transports. This project installs Hysteria2, not Xray. Xray installation, credentials and client setup remain the operator's responsibility.
 
-The diagnostics support `hysteria-server.service`, `/usr/local/bin/hysteria`, `/etc/hysteria/config.yaml`, and `xray.service`, `/usr/local/bin/xray`, `/usr/local/etc/xray/config.json`. Custom Xray paths require adaptation; validation of the standard file does not prove a custom service uses it. REALITY does not require the Hysteria2 Let's Encrypt certificate.
+The checker recognizes standard `hysteria-server.service` and `xray.service`, and legacy `oci-proxy-hysteria.service` and `oci-proxy-xray.service`. It uses systemd and the running process arguments. Aliases with a common systemd unit ID count once. Multiple distinct units or ambiguous config arguments produce a warning. Listener ownership is checked against the main service PID. Supported layouts use a recognized executable and one absolute config path. The legacy Hysteria2 `.yaml` file contains JSON, parsed with Ubuntu's Python 3. Raw config and log contents stay private.
 
 ## Upgrade maintenance tools only
 
-Existing domain deployments can keep their server configuration, Certbot hook and clients. To update only the tools, use a trusted checkout of the intended version. For a rollback, use the previous trusted checkout and repeat the same commands.
+For either layout, run the migration on one server at a time from a trusted checkout of the intended release:
 
 ```bash
-sudo install -m 0755 scripts/check-status.sh /usr/local/bin/hysteria-check
-sudo install -m 0755 scripts/update-tools.sh /usr/local/bin/hysteria-update
-sudo ln -sfn hysteria-check /usr/local/bin/vpn-check
+sudo bash scripts/migrate-maintenance.sh
 sudo vpn-check
+sudo hysteria-check
 ```
 
-For routine use, `sudo hysteria-update` refreshes the shared script and ensures the alias exists. Its source is GitHub `main`. After rolling back, retain the manually installed checker so the updater does not replace it with the current remote copy. The checkout can be removed afterward. `hysteria-check [PUBLIC_IP]` and repository invocation remain supported. Use `vpn-check <PUBLIC_IP>` if automatic detection fails.
+The script replaces three maintenance commands in `/usr/local/bin/`. It recognizes the standard `vpn-check` symlink and legacy OCI standalone checker, and stops on unfamiliar files or links. The first snapshot is kept in `/usr/local/bin/.vps-proxy-toolkit-backup/` across repeat runs. Roll back from the same checkout to restore the original files and links and remove commands that were originally absent:
 
-All diagnostics remain read-only, including Xray `run -test`. No configuration or raw journal entries are printed. Log summaries cover error-level entries available in the last 24 hours; missing retention cannot prove an error-free period. CPU load and uptime are informational; memory warns at 90%, disk at 80% and becomes critical at 90%. Unreadable certificates or hidden listener ownership produce warnings. Missing local APT metadata is informational. The security check counts entries marked `-security` in the cached list of upgradable packages. Exit code 0 means no warnings/critical findings; 1 means attention is needed. Colors follow TTY, `NO_COLOR` and `TERM=dumb` behavior.
+```bash
+sudo bash scripts/migrate-maintenance.sh --rollback
+```
+
+`sudo hysteria-update` downloads the shared checker from the toolkit's GitHub `main`. After a rollback, keep the restored version until you are ready to update again. `hysteria-check [PUBLIC_IP]` and repository invocation still work. Use `vpn-check <PUBLIC_IP>` if automatic detection fails.
+
+## Migration verification checklist
+
+- [ ] On the standard layout, record both service PIDs, config-check summaries and listeners before migration. Verify Certbot reporting and compare the service state afterward.
+- [ ] On the legacy OCI layout, confirm the old unit names, PIDs, TLS fingerprint and vnStat readings. Confirm absent Certbot does not cause a warning.
+- [ ] Compare `/proc/meminfo`, `df -P /` and vnStat's daily and monthly totals on the default IPv4 interface. Record the overall status and exit code.
+- [ ] Repeat the migration and confirm the first backup is intact. Roll back once and verify the restored files, symlinks and absent commands. Confirm proxy configuration and PIDs are unchanged throughout.
+- [ ] Verify the updater source and downloaded contents when exercising routine updates. The [v2.1.0 record](release-v2.1.0.md) documents the Tokyo and Osaka migration acceptance.
+
+## Severity and scope
+
+`PASS` means a check succeeded, `INFO` reports optional or informational findings, `WARN` flags an issue or an unreliable check, and `CRITICAL` reports a confirmed fault. Overall uses the highest severity. Healthy exits 0, warning or critical exits 1. Colors follow TTY, `NO_COLOR` and `TERM=dumb`. RAM uses `MemAvailable` and warns at 90%. Swap use is informational. Root disk use comes from `df -P /` and warns at 80% and becomes critical at 90%. Traffic uses the current day and month in server-local time. SSH checks global authentication settings. The firewall summary identifies known active managers and leaves rule and public reachability verification to separate checks.
+
+The Xray check uses `run -dump` to parse and merge the file with all output discarded. The previous `run -test` constructs the server and can initialize file logging. Journal summaries count available error-level entries in the last 24 hours. Security update counts use entries containing `-security` in cached upgradable package metadata.
 
 Keep private credentials outside Git. VLESS + REALITY deployments use a client UUID, a server private key and matching client public key, server name and short ID. Use placeholders such as `YOUR_UUID`, `YOUR_REALITY_PRIVATE_KEY`, `YOUR_REALITY_PUBLIC_KEY`, `YOUR_SERVER_NAME` and `YOUR_SHORT_ID` in shared notes. Never copy the live configuration into this repository.

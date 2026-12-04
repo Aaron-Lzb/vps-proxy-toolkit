@@ -8,6 +8,8 @@ This document summarizes common issues and solutions for the Hysteria2 encrypted
 
 For Hysteria2 and optional Xray diagnostics, run `sudo vpn-check`; `hysteria-check` remains supported. The shared check also reports optional vnStat interface traffic. See [VPN maintenance](vpn-maintenance.md) for supported Xray paths, updater and traffic-statistics limitations.
 
+If the checker reports an ambiguous layout, inspect systemd for both standard and legacy OCI units. For legacy layouts, use the actual unit and config path where the examples below use standard paths. See [VPN maintenance](vpn-maintenance.md).
+
 ## Deployment checklist
 
 - [ ] Domain resolves correctly

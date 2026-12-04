@@ -46,3 +46,6 @@ jobs:
 
       - name: Test vnStat diagnostics
         run: bash tests/vnstat-check.sh
+
+      - name: Test maintenance migration
+        run: bash tests/migrate-maintenance.sh

@@ -32,7 +32,7 @@ Deploy Hysteria2 on a VPS and connect using any compatible Hysteria2 client. Sha
 
 ## Status
 
-Current version: **v2.0.0**. See the [release notes and validation record](docs/release-v2.0.0.md).
+Current version: **v2.1.0**. See the [release notes and acceptance record](docs/release-v2.1.0.md) and the [maintenance migration guide](docs/vpn-maintenance.md#upgrade-maintenance-tools-only).
 
 **v1.4.0 - Global Maintenance Command** installs the read-only status helper as `hysteria-check`, so routine checks work from any directory. The command normally detects the VPS public IPv4 automatically and retains an optional manual form.
 
@@ -53,7 +53,7 @@ Both modes use Ubuntu, systemd and password-based Hysteria2 authentication. An i
 - QUIC transport over UDP 443 with TLS
 - systemd startup and failure recovery
 - Certbot renewal with a deploy hook, or a self-signed certificate with client pinning
-- Unified, read-only `vpn-check` diagnostics for Hysteria2 and optional Xray, with interface traffic totals when vnStat is available
+- Unified, read-only `vpn-check` for standard and legacy OCI service layouts, including Hysteria2, optional Xray and vnStat
 - Global `hysteria-update` command for safely updating project maintenance tools
 - Provider-neutral server configuration
 - Client-neutral connection model
@@ -298,7 +298,7 @@ The updater maintains `/usr/local/bin/hysteria-check` and ensures `/usr/local/bi
 
 The updater follows the repository `main` branch. It may install maintenance changes ahead of the latest release. This does not update the installed Hysteria2 server binary or change the project `VERSION`.
 
-Existing installations with an older updater should install the current `scripts/update-tools.sh` once from a trusted checkout, using the commands in the [maintenance guide](docs/vpn-maintenance.md#upgrade-maintenance-tools-only). Updating only the check script does not update the updater itself.
+For a standard installation or the legacy standalone OCI checker, use the [maintenance-only migration](docs/vpn-maintenance.md#upgrade-maintenance-tools-only) from a trusted checkout. It backs up the old commands and supports rollback.
 An existing checkout may still use its previous directory name; changing that local directory name is not required.
 
 `hysteria-update` is **not a Hysteria2 server updater**. It does not update the Hysteria2 binary, modify `/etc/hysteria/config.yaml`, restart services, change firewall rules or certificates, renew certificates, or run `apt update` or `apt upgrade`. If download or validation fails, the existing `hysteria-check` installation remains unchanged.

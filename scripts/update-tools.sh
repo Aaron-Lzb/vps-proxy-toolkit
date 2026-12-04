@@ -18,6 +18,7 @@ readonly RESET=$'\033[0m'
 color_stdout=0
 color_stderr=0
 temporary_file=""
+maintenance_lock=""
 
 # Check stdout and stderr independently so redirected output remains plain.
 if [[ -z ${NO_COLOR+x} && ${TERM:-} != "dumb" ]]; then
@@ -180,6 +181,21 @@ update_check_command() {
   printf '\nMaintenance tools are up to date.\n'
 }
 
+valid_update_targets() {
+  local target=$1 alias_path=$2 alias_target
+  [[ ! -L ${target} ]] || return 1
+  if [[ -e ${target} ]]; then
+    [[ -f ${target} && -r ${target} ]] &&
+      grep -Fxq '# Run read-only maintenance checks for Hysteria2 and optional Xray servers.' "${target}" || return 1
+  fi
+  if [[ -L ${alias_path} ]]; then
+    alias_target="$(readlink -- "${alias_path}")" || return 1
+    [[ ${alias_target} == hysteria-check || ${alias_target} == "${target}" ]]
+  else
+    [[ ! -e ${alias_path} ]]
+  fi
+}
+
 main() {
   local required_command
 
@@ -196,7 +212,7 @@ main() {
     return 1
   fi
 
-  for required_command in bash chmod cmp mktemp mv rm ln; do
+  for required_command in bash chmod cmp mktemp mv rm ln mkdir rmdir grep readlink; do
     if ! command -v "${required_command}" >/dev/null 2>&1; then
       error "Required command is missing: ${required_command}"
       return 1
@@ -208,11 +224,21 @@ main() {
     return 1
   fi
 
-  trap cleanup EXIT
+  local alias_path="/usr/local/bin/vpn-check" lock="/usr/local/bin/.vps-proxy-toolkit.lock"
+  if ! mkdir -- "${lock}"; then
+    error 'Maintenance command directory is locked or unavailable.'
+    return 1
+  fi
+  maintenance_lock=${lock}
+  trap 'cleanup; rmdir -- "${maintenance_lock}"' EXIT
   trap 'exit 1' HUP INT TERM
 
+  if ! valid_update_targets "${CHECK_COMMAND}" "${alias_path}"; then
+    error 'Existing command layout is unrecognized. Use the maintenance migration guide.'
+    return 1
+  fi
   update_check_command "${CHECK_COMMAND}"
-  ln -sfn hysteria-check /usr/local/bin/vpn-check
+  ln -sfn hysteria-check "${alias_path}"
   pass 'vpn-check is available and uses the same updated maintenance script.'
 }
 

@@ -32,7 +32,7 @@ Xray 诊断适用于已有部署；本项目不安装 Xray。
 
 ## 项目状态
 
-当前版本为 **v2.0.0**。参见[发布说明及验收记录](docs/release-v2.0.0.md#简体中文)。
+当前版本为 **v2.1.0**。参见[发布说明及验收记录](docs/release-v2.1.0.md#简体中文)和[维护工具迁移指南](docs/zh-CN/vpn-maintenance.md#仅升级维护工具)。
 
 **v1.4.0 - 全局维护命令** 会把只读状态检查安装为 `hysteria-check`，日常维护无需先进入项目目录。命令通常会自动检测 VPS 公网 IPv4，也保留手工传入地址的方式。
 
@@ -53,7 +53,7 @@ v1.5.0 新增统一的只读 Hysteria2 与 Xray 巡检命令 `sudo vpn-check`，
 - 使用 QUIC、UDP 443 和 TLS
 - 使用 systemd 管理开机启动和异常恢复
 - 支持 Certbot 自动续期及续期钩子，也可使用自签名证书及客户端指纹校验
-- 通过 `vpn-check` 统一只读巡检 Hysteria2 和可选的 Xray，安装 vnStat 后可查看网卡流量
+- 通过 `vpn-check` 只读巡检标准及 OCI 旧服务布局，覆盖 Hysteria2、可选的 Xray 和 vnStat
 - 提供全局 `hysteria-update` 安全更新项目维护工具
 - 服务端配置不绑定 VPS 提供商或客户端品牌
 - 保留经过项目维护的 Shadowrocket 分流示例
@@ -321,7 +321,7 @@ sudo hysteria-update
 
 更新器跟随仓库 `main` 分支，可能获取比最新正式版本更新的维护代码。该操作不会更新已安装的 Hysteria2 服务端程序，也不会改变项目 `VERSION`。
 
-已安装旧版 updater 的用户应从可信的仓库副本中按[维护指南](docs/zh-CN/vpn-maintenance.md#仅升级维护工具)一次性安装最新的 `scripts/update-tools.sh`；仅更新巡检脚本不会更新 updater 本身。
+标准部署或旧 OCI 独立巡检可从可信的仓库副本执行[维护工具迁移](docs/zh-CN/vpn-maintenance.md#仅升级维护工具)。迁移会备份原命令并支持回滚。
 已有仓库副本可能仍使用原来的目录名，无需更改本地目录名。
 
 `hysteria-update` **不是 Hysteria2 服务端 updater**。它不会更新 Hysteria2 binary，不会修改 `/etc/hysteria/config.yaml`，不会重启服务、修改 firewall 或 certificate、执行证书续期，也不会运行 `apt update` 或 `apt upgrade`。下载或验证失败时，现有 `hysteria-check` 保持不变。
@@ -356,6 +356,7 @@ vps-proxy-toolkit/
 │   ├── beginner-guide.md
 │   ├── domain-free-deployment.md
 │   ├── release-v2.0.0.md
+│   ├── release-v2.1.0.md
 │   ├── troubleshooting.md
 │   ├── vpn-maintenance.md
 │   ├── clients/shadowrocket.md
@@ -371,10 +372,12 @@ vps-proxy-toolkit/
 │   ├── check-status.sh
 │   ├── generate-pinned-cert.sh
 │   ├── install-hysteria.sh
+│   ├── migrate-maintenance.sh
 │   ├── restart-hysteria-after-renew.sh
 │   └── update-tools.sh
 ├── tests/
 │   ├── check-status-color.sh
+│   ├── migrate-maintenance.sh
 │   ├── update-tools.sh
 │   ├── vnstat-check.sh
 │   └── vpn-check.sh

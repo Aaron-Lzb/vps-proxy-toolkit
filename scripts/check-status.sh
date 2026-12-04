@@ -10,9 +10,6 @@
 
 set -uo pipefail
 
-readonly SERVICE_NAME="hysteria-server"
-readonly CONFIG_FILE="/etc/hysteria/config.yaml"
-readonly HYSTERIA_BINARY="/usr/local/bin/hysteria"
 readonly TARGET="${1:-}"
 readonly TLS_WARNING_DAYS=30
 readonly DISK_WARNING_PERCENT=80
@@ -103,11 +100,24 @@ print_findings() {
 
 # Read the certificate path from the tls.cert field used by this project.
 discover_certificate_path() {
+  local format
+  format="$(awk 'NF {print substr($1,1,1); exit}' "$1")"
+  if [[ ${format} == '{' ]]; then
+    # The legacy installer writes JSON under a .yaml filename.
+    python3 -IB -c 'import json, sys
+with open(sys.argv[1]) as config:
+    path = json.load(config)["tls"]["cert"]
+if isinstance(path, str) and path.startswith("/") and path.isprintable():
+    print(path)
+else:
+    sys.exit(1)' "$1" 2>/dev/null
+    return
+  fi
   awk '
     /^[[:space:]]*(#|$)/ { next }
     {
       current_indent = match($0, /[^[:space:]]/) - 1
-      if (!in_tls && $0 ~ /^[[:space:]]*tls:[[:space:]]*(#.*)?$/) {
+      if (!in_tls && $0 ~ /^tls:[[:space:]]*(#.*)?$/) {
         in_tls = 1
         tls_indent = current_indent
         next
@@ -224,7 +234,7 @@ detect_public_ipv4() {
 }
 
 check_listener_owner() {
-  local protocol=$1 expected=$2 sockets
+  local protocol=$1 pid=$2 sockets
   if ! command -v ss >/dev/null 2>&1; then
     warn "${protocol} 443 ownership: ss is unavailable."
     return
@@ -235,12 +245,12 @@ check_listener_owner() {
     warn "${protocol} 443 ownership: unable to inspect local sockets."
   elif [[ -z ${sockets} ]]; then
     critical "${protocol} 443: no local listener."
-  elif [[ ${sockets} == *\"${expected}\"* ]]; then
-    pass "${protocol} 443: local listener belongs to ${expected}; external reachability is not tested."
-  elif [[ ${sockets} != *'users:('* ]]; then
+  elif [[ ${sockets} == *"pid=${pid},"* ]]; then
+    pass "${protocol} 443: the service PID owns a local listener; external reachability is not tested."
+  elif grep -qv 'users:(' <<<"${sockets}"; then
     warn "${protocol} 443: listener exists, but process ownership is unavailable; use sudo."
   else
-    critical "${protocol} 443: expected ${expected} process was not found."
+    critical "${protocol} 443: the selected service PID does not own the listener."
   fi
 }
 
@@ -273,7 +283,11 @@ check_network_traffic() {
     warn 'Network traffic: default IPv4 interface could not be determined.'
     return
   fi
-  iface="$(awk 'NR == 1 {for (i=1; i<=NF; i++) if ($i == "dev") {print $(i+1); exit}}' <<<"${routes}")"
+  iface="$(awk '{for (i=1; i<NF; i++) if ($i == "dev" && !seen[$(i+1)]++) print $(i+1)}' <<<"${routes}")"
+  if [[ ${iface} == *$'\n'* ]]; then
+    warn 'Network traffic: multiple default IPv4 interfaces; no interface was selected.'
+    return
+  fi
   if [[ -z ${iface} ]]; then
     warn 'Network traffic: no default IPv4 interface was found.'
     return
@@ -291,54 +305,213 @@ check_network_traffic() {
     warn "Network traffic: vnStat returned an unrecognized summary for ${iface}."
     return
   fi
+  if [[ ${day} != "$(date +%F)" || ${month} != "$(date +%Y-%m)" ]]; then
+    warn "Network traffic: vnStat did not return current local day/month totals for ${iface}."
+    return
+  fi
   pass "Network traffic: vnStat is active and monitoring ${iface}."
   info "Network traffic (${iface}): today RX ${day_rx}, TX ${day_tx}; this month RX ${month_rx}, TX ${month_tx}."
   info 'Network traffic: interface totals include all traffic, not per-proxy usage or AWS billing.'
 }
 
-check_xray_config() {
-  local binary=$1 config=$2
-  if [[ ! -r ${config} ]]; then
-    warn 'Xray configuration: standard configuration is missing or unreadable; use sudo or verify custom deployment paths.'
-  elif "${binary}" run -test -config "${config}" >/dev/null 2>&1; then
-    pass 'Xray configuration: standard config.json validation passed (not an end-to-end connection test).'
+read_service_args() {
+  local pid=$1 argument
+  local -a args=()
+  # Read argv directly. Never evaluate or print ExecStart or process arguments.
+  while IFS= read -r -d '' argument; do args+=("${argument}"); done <"/proc/${pid}/cmdline"
+  if (("${#args[@]}" > 0)); then printf '%s\0' "${args[@]}"; fi
+}
+
+resolve_service_config() {
+  local kind=$1 binary=$2 argument config='' count=0
+  shift 2
+  case "${kind}:${binary##*/}" in
+    Hysteria2:hysteria | Hysteria2:oci-proxy-hysteria) [[ ${1:-} == server ]] || return 1 ;;
+    Xray:xray | Xray:oci-proxy-xray) [[ ${1:-} == run ]] || return 1 ;;
+    *) return 1 ;;
+  esac
+  [[ ${binary} == /* ]] || return 1
+  shift
+  while (($#)); do
+    argument=$1
+    shift
+    case "${argument}" in
+      -c | --config | -config)
+        (($#)) || return 1
+        config=$1
+        shift
+        count=$((count + 1))
+        ;;
+      -c=* | --config=* | -config=*)
+        config=${argument#*=}
+        count=$((count + 1))
+        ;;
+      --disable-update-check) [[ ${kind} == Hysteria2 ]] || return 1 ;;
+      *) return 1 ;;
+    esac
+  done
+  if ((count == 1)) && [[ ${config} == /* && ${config} != *[[:cntrl:]]* ]]; then
+    printf '%s\n' "${config}"
   else
-    critical 'Xray configuration: validation failed; inspect privately. Diagnostic output was suppressed.'
+    return 1
   fi
 }
 
-check_xray() {
-  local state version
-  if ! command -v systemctl >/dev/null 2>&1 || ! state="$(systemctl show xray.service -p LoadState --value 2>/dev/null)"; then
-    warn 'Xray: service installation could not be verified.'
-    return
-  fi
-  if [[ ${state} == not-found ]]; then
-    info 'Xray: not installed; optional for Hysteria2-only deployments.'
-    return
-  elif [[ ${state} != loaded ]]; then
-    warn 'Xray: service unit is unavailable or not loaded.'
-    return
-  fi
-  if systemctl is-active --quiet xray.service 2>/dev/null; then
-    pass 'Xray: xray.service is active.'
+check_xray_config() {
+  local binary=$1 config=$2
+  if [[ ! -f ${config} || ! -r ${config} ]]; then
+    warn 'Xray configuration: the active configuration file is missing or unreadable.'
+  # -test constructs the server, including file loggers. Dump mode only
+  # loads/merges the file; suppress its output because it contains credentials.
+  elif XRAY_LOCATION_CONFDIR='' "${binary}" run -dump -config "${config}" >/dev/null 2>&1; then
+    pass 'Xray configuration: active file parsed and merged; runtime validation was not performed.'
   else
-    critical 'Xray: installed service is not active.'
+    critical 'Xray configuration: unable to parse or merge the active file. Inspect privately.'
   fi
-  check_listener_owner TCP xray
-  if [[ ! -x /usr/local/bin/xray ]]; then
-    warn 'Xray version/configuration: expected binary /usr/local/bin/xray is unavailable.'
-  else
-    version="$(/usr/local/bin/xray version 2>/dev/null | head -n 1 | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
-    if [[ -n ${version} ]]; then
-      info "Xray version: ${version}."
-    else
-      warn 'Xray version: unable to determine.'
+}
+
+is_trusted_service_binary() {
+  local binary=$1 pid=$2 metadata mode
+  # Never execute a path taken from argv unless it is an expected,
+  # administrator-owned binary and matches the running executable.
+  case "${binary}" in
+    /usr/local/bin/hysteria | /usr/local/bin/oci-proxy-hysteria | /usr/local/bin/xray | /usr/local/bin/oci-proxy-xray | /usr/bin/hysteria | /usr/bin/xray) ;;
+    *) return 1 ;;
+  esac
+  [[ ! -L ${binary} && -x ${binary} && ${binary} -ef /proc/${pid}/exe ]] || return 1
+  metadata="$(stat -Lc '%u %a' -- "${binary}" 2>/dev/null)" || return 1
+  mode=${metadata#* }
+  [[ ${metadata%% *} == 0 && ${mode} =~ ^[0-7]{3,4}$ ]] && (( (8#${mode} & 022) == 0 ))
+}
+
+check_proxy_service() {
+  local kind=$1 protocol=$2 unit load id selected='' selected_id='' pid binary config version argument state
+  local -a args=()
+  shift 2
+  if ! command -v systemctl >/dev/null 2>&1; then
+    warn "${kind}: service state unavailable because systemctl is missing."
+    return
+  fi
+  for unit in "$@"; do
+    load="$(systemctl show "${unit}" -p LoadState --value 2>/dev/null)" || {
+      if [[ ${load} != not-found ]]; then
+        warn "${kind}: unable to verify all supported service names."
+        return
+      fi
+    }
+    [[ ${load} != not-found ]] || continue
+    if [[ ${load} != loaded ]]; then
+      warn "${kind}: ${unit} exists but is not loaded; review systemd."
+      return
     fi
-    check_xray_config /usr/local/bin/xray /usr/local/etc/xray/config.json
+    if ! id="$(systemctl show "${unit}" -p Id --value 2>/dev/null)" || [[ -z ${id} ]]; then
+      warn "${kind}: unable to identify the service unit."
+      return
+    fi
+    if [[ -n ${selected_id} && ${id} != "${selected_id}" ]]; then
+      warn "${kind}: ambiguous layout; multiple supported service units exist. Skipping service-specific checks."
+      return
+    fi
+    selected=${unit}
+    selected_id=${id}
+  done
+
+  if [[ -z ${selected} ]]; then
+    if [[ ${kind} == Xray ]]; then
+      info 'Xray: not installed; optional for Hysteria2-only deployments.'
+    else
+      critical 'Hysteria2: no supported service unit was found.'
+    fi
+    return
   fi
-  info 'Xray REALITY: no ordinary local TLS certificate check is applied.'
-  check_service_errors xray.service
+  state="$(systemctl show "${selected}" -p ActiveState --value 2>/dev/null)" || state=''
+  case "${state}" in
+    active) ;;
+    inactive|failed|deactivating)
+      critical "${kind}: ${selected} is ${state}."
+      check_service_errors "${selected}"
+      return ;;
+    *)
+      warn "${kind}: service is transitioning or its active state is unavailable."
+      return ;;
+  esac
+  pass "${kind}: ${selected} is active."
+  case "$(systemctl is-enabled "${selected}" 2>/dev/null)" in
+    enabled) info "${kind}: ${selected} is enabled at boot." ;;
+    disabled) warn "${kind}: ${selected} is disabled at boot." ;;
+    *) info "${kind}: boot enablement could not be verified." ;;
+  esac
+  check_service_errors "${selected}"
+
+  if ! pid="$(systemctl show "${selected}" -p MainPID --value 2>/dev/null)" || [[ ! ${pid} =~ ^[1-9][0-9]*$ ]]; then
+    warn "${kind}: the running service PID could not be verified."
+    return
+  fi
+  check_listener_owner "${protocol}" "${pid}"
+  while IFS= read -r -d '' argument; do args+=("${argument}"); done < <(read_service_args "${pid}" 2>/dev/null)
+  if ((${#args[@]} == 0)) || ! config="$(resolve_service_config "${kind}" "${args[@]}")"; then
+    warn "${kind}: an unambiguous config path could not be read from the running service; review its startup arguments or rerun with sudo."
+    return
+  fi
+  if [[ $(systemctl show "${selected}" -p MainPID --value 2>/dev/null) != "${pid}" ]]; then
+    warn "${kind}: service changed during inspection; rerun the check."
+    return
+  fi
+  binary=${args[0]}
+  if is_trusted_service_binary "${binary}" "${pid}"; then
+    version="$("${binary}" version 2>/dev/null | grep -Eom 1 'v?[0-9]+\.[0-9]+\.[0-9]+')"
+    if [[ -n ${version} ]]; then
+      info "${kind} version: ${version}."
+    else
+      warn "${kind} version: unable to determine."
+    fi
+    if [[ ${kind} == Xray ]]; then check_xray_config "${binary}" "${config}"; fi
+  else
+    warn "${kind}: unable to verify the expected executable on disk; version and executable-based checks skipped."
+  fi
+  if [[ ${kind} == Hysteria2 ]]; then
+    check_hysteria_tls "${config}"
+  else
+    info 'Xray REALITY: no ordinary local TLS certificate check is applied.'
+  fi
+}
+
+check_host_firewall() {
+  local manager active=''
+  command -v systemctl >/dev/null 2>&1 || return
+  for manager in ufw firewalld nftables netfilter-persistent; do
+    if systemctl is-active --quiet "${manager}.service" 2>/dev/null; then
+      active+=" ${manager}"
+    fi
+  done
+  info "Host firewall management:${active:- no known manager reported active}. Rule effectiveness and provider firewall were not verified."
+}
+
+check_memory() {
+  local memory="" swap=""
+  read -r memory swap < <(awk '
+    /^MemTotal:/ { total=$2 }
+    /^MemAvailable:/ { available=$2 }
+    /^SwapTotal:/ { st=$2 }
+    /^SwapFree:/ { sf=$2 }
+    END {
+      ram="-"; swap="-"
+      if (total>0 && available!="" && available>=0 && available<=total)
+        ram=int((total-available)*100/total)
+      if (st!="" && sf!="" && st>=0 && sf>=0 && sf<=st)
+        swap=(st==0 ? "none" : int((st-sf)*100/st))
+      print ram, swap
+    }' "$1" 2>/dev/null)
+  if [[ ${memory} =~ ^[0-9]+$ ]]; then
+    if ((memory >= 90)); then warn "Memory: ${memory}% used (MemAvailable basis)."; else pass "Memory: ${memory}% used (MemAvailable basis)."; fi
+  else
+    warn 'Memory: available-memory statistics could not be read.'
+  fi
+  case "${swap}" in
+    none) info 'Swap: none configured.' ;;
+    -|'') info 'Swap: statistics unavailable.' ;;
+    *) info "Swap: ${swap}% used." ;;
+  esac
 }
 
 check_system_resources() {
@@ -355,12 +528,7 @@ check_system_resources() {
   else
     warn 'CPU load: unavailable.'
   fi
-  value="$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2; found=1} END {if(t>0 && found) printf "%.0f", (t-a)*100/t}' /proc/meminfo 2>/dev/null)"
-  if [[ ${value} =~ ^[0-9]+$ ]]; then
-    if ((value >= 90)); then warn "Memory: ${value}% used (MemAvailable basis)."; else pass "Memory: ${value}% used (MemAvailable basis)."; fi
-  else
-    warn 'Memory: available-memory statistics could not be read.'
-  fi
+  check_memory /proc/meminfo
   if ! command -v ip >/dev/null 2>&1; then
     warn 'Default IPv4 route: ip command unavailable.'
   elif value="$(ip -4 route show default 2>/dev/null)"; then
@@ -443,12 +611,12 @@ check_hysteria_tls() {
   local config_file=$1
   local certificate_path="" certificate_end_line certificate_end_date certificate_read_status
   local certificate_end_epoch current_epoch seconds_remaining days_remaining
-  if [[ ! -e ${config_file} ]]; then
-    critical "TLS certificate: ${config_file} was not found."
-  elif [[ ! -r ${config_file} ]]; then
-    warn "TLS certificate: ${config_file} is unreadable; sudo may provide access."
+  if [[ ! -e ${config_file} && -x ${config_file%/*} ]]; then
+    critical 'TLS certificate: the active configuration file was not found.'
+  elif [[ ! -f ${config_file} || ! -r ${config_file} ]]; then
+    warn "TLS certificate: the active configuration is unreadable; sudo may provide access."
   else
-    certificate_path="$(discover_certificate_path "${config_file}")"
+    certificate_path="$(discover_certificate_path "${config_file}")" || certificate_path=""
     certificate_path="${certificate_path#\"}"
     certificate_path="${certificate_path%\"}"
     certificate_path="${certificate_path#\'}"
@@ -460,10 +628,10 @@ check_hysteria_tls() {
     fi
 
     if [[ -z ${certificate_path} ]]; then
-      critical "TLS certificate: no tls.cert path was found in ${config_file}."
+      warn "TLS certificate: unable to read tls.cert from the active configuration."
     elif [[ ${certificate_path} != /* ]]; then
       critical "TLS certificate: the configured certificate path is not absolute."
-    elif [[ ! -r ${certificate_path} ]]; then
+    elif [[ ! -f ${certificate_path} || ! -r ${certificate_path} ]]; then
       warn "TLS certificate: the configured certificate file is unreadable or missing; unable to verify."
     elif ! command -v openssl >/dev/null 2>&1; then
       warn "TLS certificate: unable to inspect it because openssl is unavailable."
@@ -507,39 +675,7 @@ printf 'VPN maintenance status\n'
 printf 'Read-only diagnostics; sudo may reveal additional details.\n\n'
 printf 'Hysteria2 / TLS\n'
 
-# 1. Hysteria2 systemd service state.
-if ! command -v systemctl >/dev/null 2>&1; then
-  warn "Service status: unable to determine because systemctl is unavailable."
-else
-  service_load_state="$(systemctl show "${SERVICE_NAME}.service" --property=LoadState --value 2>/dev/null)"
-  service_show_status=$?
-
-  if [[ ${service_show_status} -ne 0 ]]; then
-    warn "Service status: systemd could not provide the service state."
-  elif [[ ${service_load_state} == "not-found" || -z ${service_load_state} ]]; then
-    critical "Service status: ${SERVICE_NAME}.service was not found."
-  elif systemctl is-active --quiet "${SERVICE_NAME}.service" 2>/dev/null; then
-    pass "Service status: ${SERVICE_NAME}.service is active."
-  else
-    service_active_state="$(systemctl is-active "${SERVICE_NAME}.service" 2>/dev/null || true)"
-    critical "Service status: ${SERVICE_NAME}.service is ${service_active_state:-not active}."
-  fi
-fi
-
-# 2. Local UDP 443 listener. This does not prove external reachability.
-if ! command -v ss >/dev/null 2>&1; then
-  warn "UDP 443: unable to inspect listeners because ss is unavailable."
-elif socket_output="$(ss -H -lun 2>/dev/null)"; then
-  if grep -Eq '(^|[[:space:]])[^[:space:]]*:443([[:space:]]|$)' <<<"${socket_output}"; then
-    pass "UDP 443: a local listening socket was found."
-  else
-    critical "UDP 443: no local listening socket was found."
-  fi
-else
-  warn "UDP 443: unable to inspect local listening sockets."
-fi
-
-check_hysteria_tls "${CONFIG_FILE}"
+check_proxy_service Hysteria2 UDP hysteria-server.service oci-proxy-hysteria.service
 
 # 5. Pending Ubuntu security updates from existing local APT metadata only.
 printf '\nSystem / Security\n'
@@ -603,27 +739,6 @@ fi
 # 8. Operating system version.
 info "Operating system: ${os_pretty_name:-Unknown}."
 
-# 9. Locally installed Hysteria2 version. No network lookup is performed.
-hysteria_command=""
-if [[ -x ${HYSTERIA_BINARY} ]]; then
-  hysteria_command="${HYSTERIA_BINARY}"
-elif command -v hysteria >/dev/null 2>&1; then
-  hysteria_command="$(command -v hysteria)"
-fi
-
-if [[ -z ${hysteria_command} ]]; then
-  warn "Hysteria2 version: installed binary was not found."
-elif hysteria_version_output="$("${hysteria_command}" version 2>&1)"; then
-  hysteria_version="$(grep -Eom 1 'v?[0-9]+\.[0-9]+\.[0-9]+([+-][^[:space:]]+)?' <<<"${hysteria_version_output}")"
-  if [[ -n ${hysteria_version} ]]; then
-    info "Hysteria2 version: ${hysteria_version}."
-  else
-    info "Hysteria2 version: installed, but the version string was not recognized."
-  fi
-else
-  info "Hysteria2 version: installed, but the version could not be determined."
-fi
-
 # 10. Detect or validate the public IPv4. Domain arguments retain the existing
 # DNS-resolution behavior for backward compatibility.
 printf '\nNetwork / Service logs\n'
@@ -649,13 +764,12 @@ else
   critical "DNS resolution: lookup failed for the supplied domain."
 fi
 
-check_listener_owner UDP hysteria
-check_service_errors hysteria-server.service
 printf '\nXray / REALITY\n'
-check_xray
+check_proxy_service Xray TCP xray.service oci-proxy-xray.service
 printf '\nSystem / Network\n'
 check_system_resources
 check_ssh_policy
+check_host_firewall
 printf '\nNetwork Traffic\n'
 check_network_traffic
 
