@@ -2,6 +2,8 @@
 
 [English](../vpn-maintenance.md) | 简体中文
 
+`sudo vpn-check` 适用于两种部署。若 `tls.cert` 位于标准 `/etc/letsencrypt/live/` 路径，脚本检查 Certbot 定时器。其他路径的证书若确认为自签名，会显示 SHA-256 指纹，跳过 Certbot。自定义路径下的其他证书应单独确认续期方式。无域名模式直接使用公网 IPv4，换证见[无域名指南](domain-free-deployment.md)。SSH 检查读取全局认证设置，实际登录与 `Match` 条件需独立验证。
+
 ## 可选网卡流量统计
 
 使用 `sudo apt update && sudo apt install vnstat` 安装，再运行 `sudo systemctl enable --now vnstat`。共享巡检脚本通过 vnStat 2.x 的 `--oneline` 查询默认 IPv4 网卡。未安装仅提示信息；服务未运行、无法确定网卡或输出格式不受支持时会警告。新建数据库可能暂时没有历史数据。统计从开始采集后生效，包含网卡全部流量，不区分 Hysteria2/Xray，也不等同于 AWS 计费。手动查询可用 `vnstat -i YOUR_INTERFACE -l`（Ctrl+C 退出）、`vnstat -i YOUR_INTERFACE -d`（每日）和 `vnstat -i YOUR_INTERFACE -m`（每月）。
@@ -12,17 +14,16 @@ Hysteria2 使用 UDP 443；独立安装的 Xray VLESS + REALITY 使用 TCP 443�
 
 ## 仅升级维护工具
 
-在可信的仓库副本中执行，无需重新运行服务端安装器：
+现有域名部署可以保留服务端配置、Certbot 钩子和客户端。只升级工具时，从目标版本的可信仓库副本运行以下命令。验收时使用本地候选版本，回滚时在上一个可信版本的副本中重复相同步骤。
 
 ```bash
-git pull --ff-only origin main
 sudo install -m 0755 scripts/check-status.sh /usr/local/bin/hysteria-check
 sudo install -m 0755 scripts/update-tools.sh /usr/local/bin/hysteria-update
 sudo ln -sfn hysteria-check /usr/local/bin/vpn-check
 sudo vpn-check
 ```
 
-完成这次升级后，`sudo hysteria-update` 更新共享脚本并确保别名存在。它跟随 `main`，不是最新 Release。之后可以删除仓库副本。`hysteria-check [PUBLIC_IP]` 和仓库调用继续兼容；自动检测失败时使用 `vpn-check <PUBLIC_IP>`。
+日常可用 `sudo hysteria-update` 更新共享脚本并确保别名存在。更新源是 GitHub `main`。本地候选版本或回滚验收期间，保留手动安装的脚本，避免更新器将其替换为远程版本。之后可以删除仓库副本。`hysteria-check [PUBLIC_IP]` 和仓库调用继续兼容；自动检测失败时使用 `vpn-check <PUBLIC_IP>`。
 
 所有诊断均只读，包括 Xray `run -test`。不输出配置或日志原文。日志摘要统计最近 24 小时内可用的错误级别记录；历史保留不足不能证明期间没有错误。CPU 负载和运行时间仅供参考；内存达到 90% 警告，磁盘达到 80% 警告、90% 严重。证书文件不可读或无法查看监听进程归属时会警告。缺少本地 APT 元数据时仅提示信息。安全更新检查统计本地可升级软件包列表中含 `-security` 的条目。退出码 0 表示没有警告或严重问题，1 表示需要关注。颜色遵循 TTY、`NO_COLOR` 和 `TERM=dumb` 规则。
 

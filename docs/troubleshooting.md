@@ -2,6 +2,8 @@
 
 English | [简体中文](zh-CN/troubleshooting.md)
 
+The DNS and Certbot steps below apply to Mode A. For a domain-free node, check the public IPv4 directly, then use `sudo vpn-check` to check certificate expiry and compare the on-disk fingerprint with the client pin. Follow the [domain-free guide](domain-free-deployment.md) to update client pins after rotation.
+
 This document summarizes common issues and solutions for the Hysteria2 encrypted networking deployment.
 
 For Hysteria2 and optional Xray diagnostics, run `sudo vpn-check`; `hysteria-check` remains supported. The shared check also reports optional vnStat interface traffic. See [VPN maintenance](vpn-maintenance.md) for supported Xray paths, updater and traffic-statistics limitations.
@@ -22,7 +24,7 @@ hysteria-check
 
 The installer provides this command globally, so it works outside the repository directory. It normally detects the VPS public IPv4 automatically. If detection fails, use `hysteria-check <PUBLIC_IP>`. The repository entry point `bash scripts/check-status.sh <PUBLIC_IP>` remains available for development and older deployments.
 
-It checks the Hysteria2 service, local UDP 443 listener, configured TLS certificate lifetime, Certbot renewal timer, pending Ubuntu security updates, reboot marker, root filesystem use, OS version, installed Hysteria2 version, and public-IP or optional DNS information. It does not repair, renew, update, restart, or otherwise change the server. Root is not required; rerun with `sudo hysteria-check` if certificate or systemd details are unreadable.
+It checks the Hysteria2 service, local UDP 443 listener, configured TLS certificate lifetime, the Certbot renewal timer for Mode A or the leaf fingerprint for Mode B, pending Ubuntu security updates, reboot marker, root filesystem use, OS version, installed Hysteria2 version, and public-IP or optional DNS information. It does not repair, renew, update, restart, or otherwise change the server. Root is not required; rerun with `sudo hysteria-check` if certificate or systemd details are unreadable.
 
 `HEALTHY` exits 0, while `ATTENTION REQUIRED` and `CRITICAL` exit 1. UDP 443 listening confirms only that the server appears to be listening locally. It does not prove full client-to-server connectivity. Confirm VPS-provider and host firewall rules, then test from a client to establish end-to-end reachability.
 

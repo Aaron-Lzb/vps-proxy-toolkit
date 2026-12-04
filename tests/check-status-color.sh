@@ -29,7 +29,7 @@ fi
 # GitHub-hosted Ubuntu runners provide util-linux script(1), which creates a
 # pseudo-terminal for testing the interactive behavior. Other platforms still
 # run the non-TTY compatibility check above.
-if script --version 2>&1 | grep -q 'util-linux'; then
+if grep -q 'util-linux' <<<"$(script --version 2>&1)"; then
   printf -v check_command 'bash %q 8.8.8.8' "${CHECK_STATUS_SCRIPT}"
 
   tty_output="$(capture_check env -u NO_COLOR TERM=xterm script -qec "${check_command}" /dev/null)"

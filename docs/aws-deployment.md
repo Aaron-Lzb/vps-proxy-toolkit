@@ -2,6 +2,8 @@
 
 English | [简体中文](zh-CN/vps-deployment.md)
 
+This reference uses a domain and Certbot. For the OCI Osaka reference with a pinned certificate, see the [domain-free guide](domain-free-deployment.md).
+
 This guide describes the original tested environment for the project. AWS EC2 is a **reference VPS deployment example**, not required infrastructure.
 
 The same Hysteria2 application architecture can run on any suitable Ubuntu VPS. Alternative providers may include:

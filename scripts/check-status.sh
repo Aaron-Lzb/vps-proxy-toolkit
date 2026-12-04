@@ -124,7 +124,7 @@ discover_certificate_path() {
         exit
       }
     }
-  ' "${CONFIG_FILE}"
+  ' "$1"
 }
 
 # GNU date is expected on Ubuntu; the BSD form also supports local review.
@@ -374,6 +374,135 @@ check_system_resources() {
   fi
 }
 
+check_certbot_timer() {
+  # Inspect the renewal timer without attempting renewal.
+  local timer_units active_timer timer_unit
+  if ! command -v certbot >/dev/null 2>&1; then
+    warn "Certbot renewal: certbot is unavailable."
+  elif ! command -v systemctl >/dev/null 2>&1; then
+    warn "Certbot renewal: unable to inspect timers because systemctl is unavailable."
+  elif timer_units="$(systemctl list-unit-files --type=timer --no-legend --no-pager 2>/dev/null | awk '$1 ~ /certbot/ && $1 ~ /\.timer$/ { print $1 }')"; then
+    if [[ -z ${timer_units} ]]; then
+      warn "Certbot renewal: no Certbot systemd timer was found."
+    else
+      active_timer=""
+      while IFS= read -r timer_unit; do
+        if systemctl is-active --quiet "${timer_unit}" 2>/dev/null; then
+          active_timer="${timer_unit}"
+          break
+        fi
+      done <<<"${timer_units}"
+
+      if [[ -n ${active_timer} ]]; then
+        pass "Certbot renewal: ${active_timer} is active."
+      else
+        warn "Certbot renewal: Certbot timer unit(s) exist, but none are active."
+      fi
+    fi
+  else
+    warn "Certbot renewal: systemd timer state could not be read."
+  fi
+}
+
+check_custom_certificate() {
+  local certificate=$1 subject issuer fingerprint
+  if ! subject="$(openssl x509 -in "${certificate}" -noout -subject -nameopt RFC2253 2>/dev/null)" ||
+     ! issuer="$(openssl x509 -in "${certificate}" -noout -issuer -nameopt RFC2253 2>/dev/null)"; then
+    warn 'TLS certificate management: unable to identify certificate issuer.'
+  elif [[ ${subject#subject=} == "${issuer#issuer=}" ]] &&
+       openssl verify -no_check_time -check_ss_sig -CAfile "${certificate}" "${certificate}" >/dev/null 2>&1; then
+    info 'TLS certificate management: self-signed; check the pin on each client. Certbot is not needed.'
+    if fingerprint="$(openssl x509 -in "${certificate}" -noout -fingerprint -sha256 2>/dev/null)" &&
+       [[ ${fingerprint#*=} =~ ^([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}$ ]]; then
+      info "TLS certificate SHA-256 fingerprint: ${fingerprint#*=}"
+    else
+      warn 'TLS certificate: unable to read the SHA-256 fingerprint.'
+    fi
+  else
+    info 'TLS certificate management: custom certificate path; verify the renewal method separately.'
+  fi
+}
+
+check_ssh_policy() {
+  local policy setting
+  if ! policy="$(/usr/sbin/sshd -T 2>/dev/null)"; then
+    info 'SSH: unable to inspect global authentication settings; try sudo.'
+    return
+  fi
+  for setting in 'pubkeyauthentication yes' 'passwordauthentication no' 'kbdinteractiveauthentication no' 'permitrootlogin no'; do
+    if ! grep -Fxq "${setting}" <<<"${policy}"; then
+      warn 'SSH: global settings differ from the recommended public-key setup.'
+      return
+    fi
+  done
+  info 'SSH: global public-key settings match; per-connection Match rules and actual logins were not tested.'
+}
+
+check_hysteria_tls() {
+  # Inspect the certificate used by the configured Hysteria2 server.
+  local config_file=$1
+  local certificate_path="" certificate_end_line certificate_end_date certificate_read_status
+  local certificate_end_epoch current_epoch seconds_remaining days_remaining
+  if [[ ! -e ${config_file} ]]; then
+    critical "TLS certificate: ${config_file} was not found."
+  elif [[ ! -r ${config_file} ]]; then
+    warn "TLS certificate: ${config_file} is unreadable; sudo may provide access."
+  else
+    certificate_path="$(discover_certificate_path "${config_file}")"
+    certificate_path="${certificate_path#\"}"
+    certificate_path="${certificate_path%\"}"
+    certificate_path="${certificate_path#\'}"
+    certificate_path="${certificate_path%\'}"
+
+    if [[ ${certificate_path} == /etc/letsencrypt/live/* ]]; then
+      info "TLS certificate management: Certbot (standard Let's Encrypt path)."
+      check_certbot_timer
+    fi
+
+    if [[ -z ${certificate_path} ]]; then
+      critical "TLS certificate: no tls.cert path was found in ${config_file}."
+    elif [[ ${certificate_path} != /* ]]; then
+      critical "TLS certificate: the configured certificate path is not absolute."
+    elif [[ ! -r ${certificate_path} ]]; then
+      warn "TLS certificate: the configured certificate file is unreadable or missing; unable to verify."
+    elif ! command -v openssl >/dev/null 2>&1; then
+      warn "TLS certificate: unable to inspect it because openssl is unavailable."
+    else
+      certificate_end_line="$(openssl x509 -noout -enddate -in "${certificate_path}" 2>/dev/null)"
+      certificate_read_status=$?
+      certificate_end_date="${certificate_end_line#notAfter=}"
+
+      if [[ ${certificate_read_status} -ne 0 || -z ${certificate_end_date} || ${certificate_end_date} == "${certificate_end_line}" ]]; then
+        critical "TLS certificate: the configured certificate could not be parsed."
+        return
+      fi
+      if [[ ${certificate_path} != /etc/letsencrypt/live/* ]]; then
+        check_custom_certificate "${certificate_path}"
+      fi
+
+      if certificate_end_epoch="$(date_to_epoch "${certificate_end_date}")"; then
+        current_epoch="$(date +%s)"
+        seconds_remaining=$((certificate_end_epoch - current_epoch))
+
+        if [[ ${seconds_remaining} -le 0 ]]; then
+          critical "TLS certificate: expired."
+        else
+          days_remaining=$((seconds_remaining / 86400))
+          if [[ ${days_remaining} -le ${TLS_WARNING_DAYS} ]]; then
+            warn "TLS certificate: valid, but only ${days_remaining} day(s) remain."
+          else
+            pass "TLS certificate: valid for approximately ${days_remaining} more day(s)."
+          fi
+        fi
+      elif openssl x509 -checkend 0 -noout -in "${certificate_path}" >/dev/null 2>&1; then
+        info "TLS certificate: valid, but remaining days could not be calculated."
+      else
+        critical "TLS certificate: expired or unreadable."
+      fi
+    fi
+  fi
+}
+
 printf 'VPN maintenance status\n'
 printf 'Read-only diagnostics; sudo may reveal additional details.\n\n'
 printf 'Hysteria2 / TLS\n'
@@ -410,82 +539,7 @@ else
   warn "UDP 443: unable to inspect local listening sockets."
 fi
 
-# 3. Certificate used by the configured Hysteria2 server.
-certificate_path=""
-if [[ ! -e ${CONFIG_FILE} ]]; then
-  critical "TLS certificate: ${CONFIG_FILE} was not found."
-elif [[ ! -r ${CONFIG_FILE} ]]; then
-  warn "TLS certificate: ${CONFIG_FILE} is unreadable; sudo may provide access."
-else
-  certificate_path="$(discover_certificate_path)"
-  certificate_path="${certificate_path#\"}"
-  certificate_path="${certificate_path%\"}"
-  certificate_path="${certificate_path#\'}"
-  certificate_path="${certificate_path%\'}"
-
-  if [[ -z ${certificate_path} ]]; then
-    critical "TLS certificate: no tls.cert path was found in ${CONFIG_FILE}."
-  elif [[ ${certificate_path} != /* ]]; then
-    critical "TLS certificate: the configured certificate path is not absolute."
-  elif [[ ! -r ${certificate_path} ]]; then
-    warn "TLS certificate: the configured certificate file is unreadable or missing; unable to verify."
-  elif ! command -v openssl >/dev/null 2>&1; then
-    warn "TLS certificate: unable to inspect it because openssl is unavailable."
-  else
-    certificate_end_line="$(openssl x509 -noout -enddate -in "${certificate_path}" 2>/dev/null)"
-    certificate_read_status=$?
-    certificate_end_date="${certificate_end_line#notAfter=}"
-
-    if [[ ${certificate_read_status} -ne 0 || -z ${certificate_end_date} || ${certificate_end_date} == "${certificate_end_line}" ]]; then
-      critical "TLS certificate: the configured certificate could not be parsed."
-    elif certificate_end_epoch="$(date_to_epoch "${certificate_end_date}")"; then
-      current_epoch="$(date +%s)"
-      seconds_remaining=$((certificate_end_epoch - current_epoch))
-
-      if [[ ${seconds_remaining} -le 0 ]]; then
-        critical "TLS certificate: expired."
-      else
-        days_remaining=$((seconds_remaining / 86400))
-        if [[ ${days_remaining} -le ${TLS_WARNING_DAYS} ]]; then
-          warn "TLS certificate: valid, but only ${days_remaining} day(s) remain."
-        else
-          pass "TLS certificate: valid for approximately ${days_remaining} more day(s)."
-        fi
-      fi
-    elif openssl x509 -checkend 0 -noout -in "${certificate_path}" >/dev/null 2>&1; then
-      info "TLS certificate: valid, but remaining days could not be calculated."
-    else
-      critical "TLS certificate: expired or unreadable."
-    fi
-  fi
-fi
-
-# 4. Active Certbot systemd renewal timer. No renewal is attempted.
-if ! command -v certbot >/dev/null 2>&1; then
-  warn "Certbot renewal: certbot is unavailable."
-elif ! command -v systemctl >/dev/null 2>&1; then
-  warn "Certbot renewal: unable to inspect timers because systemctl is unavailable."
-elif timer_units="$(systemctl list-unit-files --type=timer --no-legend --no-pager 2>/dev/null | awk '$1 ~ /certbot/ && $1 ~ /\.timer$/ { print $1 }')"; then
-  if [[ -z ${timer_units} ]]; then
-    warn "Certbot renewal: no Certbot systemd timer was found."
-  else
-    active_timer=""
-    while IFS= read -r timer_unit; do
-      if systemctl is-active --quiet "${timer_unit}" 2>/dev/null; then
-        active_timer="${timer_unit}"
-        break
-      fi
-    done <<<"${timer_units}"
-
-    if [[ -n ${active_timer} ]]; then
-      pass "Certbot renewal: ${active_timer} is active."
-    else
-      warn "Certbot renewal: Certbot timer unit(s) exist, but none are active."
-    fi
-  fi
-else
-  warn "Certbot renewal: systemd timer state could not be read."
-fi
+check_hysteria_tls "${CONFIG_FILE}"
 
 # 5. Pending Ubuntu security updates from existing local APT metadata only.
 printf '\nSystem / Security\n'
@@ -601,6 +655,7 @@ printf '\nXray / REALITY\n'
 check_xray
 printf '\nSystem / Network\n'
 check_system_resources
+check_ssh_policy
 printf '\nNetwork Traffic\n'
 check_network_traffic
 

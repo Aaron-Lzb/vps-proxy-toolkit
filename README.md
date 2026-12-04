@@ -6,7 +6,7 @@ English | [简体中文](README_CN.md)
 [![License](https://img.shields.io/github/license/Aaron-Lzb/vps-proxy-toolkit)](LICENSE)
 [![Validation](https://github.com/Aaron-Lzb/vps-proxy-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/Aaron-Lzb/vps-proxy-toolkit/actions/workflows/validate.yml)
 
-A self-hosted VPS proxy toolkit for Hysteria2 deployment, Xray diagnostics, TLS maintenance, and optional vnStat traffic monitoring.
+A self-hosted VPS proxy toolkit for domain-based and domain-free Hysteria2 deployments, Xray diagnostics, TLS maintenance, and optional vnStat traffic monitoring.
 
 Xray diagnostics support existing deployments; this project does not install Xray.
 
@@ -15,6 +15,7 @@ Deploy Hysteria2 on a VPS and connect using any compatible Hysteria2 client. Sha
 ## Contents
 
 - [Status](#status)
+- [Deployment modes](#deployment-modes)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Supported VPS providers](#supported-vps-providers)
@@ -31,18 +32,27 @@ Deploy Hysteria2 on a VPS and connect using any compatible Hysteria2 client. Sha
 
 ## Status
 
-Current version: **v1.6.0**
+Development version: **v2.0.0** (pending acceptance). Latest published release: [v1.6.0](https://github.com/Aaron-Lzb/vps-proxy-toolkit/releases/tag/v1.6.0). See the [v2.0.0 draft notes and acceptance checklist](docs/release-v2.0.0.md).
 
 **v1.4.0 - Global Maintenance Command** installs the read-only status helper as `hysteria-check`, so routine checks work from any directory. The command normally detects the VPS public IPv4 automatically and retains an optional manual form.
 
 v1.5.0 adds unified, read-only Hysteria2 and Xray diagnostics with `sudo vpn-check`, including listener ownership, system resources, routing and private log summaries. See [VPN maintenance and Xray](docs/vpn-maintenance.md) for support boundaries and upgrading existing installations.
+
+## Deployment modes
+
+| Mode | Hysteria2 endpoint | Certificate verification | Reference |
+| --- | --- | --- | --- |
+| A · [Domain-based](docs/beginner-guide.md) | Domain with an A record, UDP 443 | Public CA and matching TLS name. Certbot renews Let's Encrypt certificates using TCP 80 for HTTP-01. | AWS Tokyo |
+| B · [Domain-free](docs/domain-free-deployment.md) | Stable public IPv4, UDP 443 | Self-signed ECDSA P-256 leaf pinned by SHA-256. Rotate the certificate and client pins together. | OCI Osaka |
+
+Both modes use Ubuntu, systemd and password-based Hysteria2 authentication. An independently installed Xray VLESS + REALITY service can run on TCP 443 in either mode. Select Mode A for broad client compatibility or Mode B if every client enforces the pin.
 
 ## Features
 
 - Self-hosted Hysteria2 proxy server on an Ubuntu VPS
 - QUIC transport over UDP 443 with TLS
 - systemd startup and failure recovery
-- Certbot certificate renewal with a deploy hook
+- Certbot renewal with a deploy hook, or a self-signed certificate with client pinning
 - Unified, read-only `vpn-check` diagnostics for Hysteria2 and optional Xray, with interface traffic totals when vnStat is available
 - Global `hysteria-update` command for safely updating project maintenance tools
 - Provider-neutral server configuration
@@ -93,12 +103,13 @@ New to VPS hosting, domains, DNS, or SSH? Follow the [step-by-step beginner guid
 
 ## Requirements
 
+The requirements and quick start below cover Mode A. Follow the [domain-free guide](docs/domain-free-deployment.md) for Mode B.
+
 Before deployment, prepare:
 
 - An Ubuntu 22.04 or 24.04 VPS with a public IPv4 address
 - Permission to allow inbound UDP 443 in the provider firewall
 - A domain with a DNS A record pointing to the VPS public IPv4
-- A TLS certificate issued through Certbot
 - A client version that explicitly supports Hysteria2
 - SSH access; the beginner guide explains your first login and terminal commands
 
@@ -220,7 +231,7 @@ Changing client software does not require changing these server paths.
 
 ## Certificate renewal
 
-Install the renewal hook so Hysteria2 loads a newly renewed certificate:
+For Mode A, install the Certbot deploy hook so Hysteria2 loads each renewed certificate.
 
 Certificate renewal is handled automatically by the Certbot timer, so manually running `certbot renew` is normally unnecessary.
 
@@ -263,7 +274,7 @@ The public IPv4 is normally detected automatically through short, read-only HTTP
 hysteria-check <PUBLIC_IP>
 ```
 
-The helper rejects private and special-use IPv4 addresses. Passing a domain instead checks whether DNS returns a record. The check also reports TLS certificate lifetime, Certbot timer status, reboot requirements and disk usage. Security update findings use existing local APT metadata.
+The helper rejects private and special-use IPv4 addresses. Passing a domain instead checks whether DNS returns a record. The check also reports TLS certificate lifetime, reboot requirements and disk usage. A standard Certbot path triggers a timer check, and self-signed certificates show the SHA-256 fingerprint. With sufficient permissions it also inspects global SSH authentication settings. Security update findings use existing local APT metadata.
 
 For repository development or an existing deployment that has not rerun the installer, the original entry point remains supported:
 
@@ -285,7 +296,7 @@ sudo hysteria-update
 
 The updater maintains `/usr/local/bin/hysteria-check` and ensures `/usr/local/bin/vpn-check` links to it. It downloads `scripts/check-status.sh` from the official `Aaron-Lzb/vps-proxy-toolkit` repository into a temporary file, validates the Bash shebang and syntax, and replaces the installed command only after validation succeeds. The repository checkout does not need to remain on the VPS.
 
-The updater follows the repository `main` branch rather than the latest tagged Release, so it may install validated maintenance-tool changes newer than the current stable release. This does not update the installed Hysteria2 server binary or change the project `VERSION`.
+The updater follows the repository `main` branch. It may install maintenance changes ahead of the latest release. For local v2.0.0 acceptance, install the checker directly from the candidate checkout using the maintenance guide. This does not update the installed Hysteria2 server binary or change the project `VERSION`.
 
 Existing installations with an older updater should install the current `scripts/update-tools.sh` once from a trusted checkout, using the commands in the [maintenance guide](docs/vpn-maintenance.md#upgrade-maintenance-tools-only). Updating only the check script does not update the updater itself.
 An existing checkout may still use its previous directory name; changing that local directory name is not required.
@@ -296,7 +307,9 @@ An existing checkout may still use its previous directory name; changing that lo
 
 English documentation:
 
-- [Beginner setup guide](docs/beginner-guide.md)
+- [Domain-based beginner guide](docs/beginner-guide.md)
+- [Domain-free deployment](docs/domain-free-deployment.md)
+- [VPN maintenance and upgrade](docs/vpn-maintenance.md)
 - [System architecture](docs/architecture.md)
 - [AWS reference VPS deployment](docs/aws-deployment.md)
 - [Troubleshooting, deployment, and security checklists](docs/troubleshooting.md)
@@ -305,7 +318,9 @@ English documentation:
 Simplified Chinese documentation:
 
 - [中文项目主页](README_CN.md)
-- [零基础使用说明](docs/zh-CN/beginner-guide.md)
+- [域名部署新手指南](docs/zh-CN/beginner-guide.md)
+- [无域名部署](docs/zh-CN/domain-free-deployment.md)
+- [VPN 维护和升级](docs/zh-CN/vpn-maintenance.md)
 - [系统架构](docs/zh-CN/architecture.md)
 - [VPS 部署指南](docs/zh-CN/vps-deployment.md)
 - [故障排查指南](docs/zh-CN/troubleshooting.md)
@@ -314,6 +329,7 @@ Simplified Chinese documentation:
 Configuration references:
 
 - [Hysteria2 server example](configs/hysteria/config.example.yaml)
+- [Domain-free Hysteria2 server example](configs/hysteria/config.domain-free.example.yaml)
 - [systemd service example](configs/systemd/hysteria-server.service)
 - [Shadowrocket split-routing example](configs/shadowrocket/Hysteria2-Split-Routing.conf)
 
@@ -325,7 +341,7 @@ Configuration references:
 - Review provider firewall rules and installed scripts before use.
 - Keep Ubuntu, Hysteria2, Certbot, and the selected client updated.
 
-For diagnosis, use the [troubleshooting guide](docs/troubleshooting.md) and check DNS, network firewalls, UDP 443, the service, TLS, authentication, and client configuration in order.
+For diagnosis, use the [troubleshooting guide](docs/troubleshooting.md) and check DNS (Mode A), network firewalls, UDP 443, the service, TLS, authentication, and client configuration in order.
 
 If you are new to self-hosting, start with the [beginner guide](docs/beginner-guide.md) before deploying, and test the node with a single client before adding more devices.
 

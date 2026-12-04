@@ -2,6 +2,8 @@
 
 [English](../troubleshooting.md) | 简体中文
 
+以下 DNS 和 Certbot 排查步骤适用于域名模式。无域名模式直接检查公网 IPv4，并用 `sudo vpn-check` 核对证书是否过期及磁盘指纹是否与客户端一致。换证后按[无域名指南](domain-free-deployment.md)更新所有客户端。
+
 ## 排查原则
 
 检查 Hysteria2 和可选的 Xray 服务时可运行 `sudo vpn-check`；`hysteria-check` 仍然可用。共享脚本也可显示 vnStat 网卡流量。Xray 支持路径、更新命令与统计限制见 [VPN 维护说明](vpn-maintenance.md)。
@@ -51,7 +53,7 @@ hysteria-check
 
 安装脚本会全局提供该命令，因此无需进入仓库目录。它通常自动检测 VPS 公网 IPv4；检测失败时使用 `hysteria-check <PUBLIC_IP>`。仓库开发和旧部署仍可运行 `bash scripts/check-status.sh <PUBLIC_IP>`。
 
-它以只读方式检查 systemd 服务、本机 UDP 443 监听、配置所用 TLS 证书的剩余时间、Certbot 续期定时器、Ubuntu 安全更新、重启标记、根文件系统用量、系统版本、已安装的 Hysteria2 版本，以及公网 IP 或可选 DNS 信息。它不会修复、续期、更新、重启或修改服务器。无需 root 权限；如果证书或 systemd 信息不可读，可使用 `sudo hysteria-check` 重新运行。
+它以只读方式检查 systemd 服务、本机 UDP 443 监听、配置所用 TLS 证书的剩余时间、模式 A 的 Certbot 续期定时器或模式 B 的叶证书指纹、Ubuntu 安全更新、重启标记、根文件系统用量、系统版本、已安装的 Hysteria2 版本，以及公网 IP 或可选 DNS 信息。它不会修复、续期、更新、重启或修改服务器。无需 root 权限；如果证书或 systemd 信息不可读，可使用 `sudo hysteria-check` 重新运行。
 
 `HEALTHY` 的退出状态为 0，`ATTENTION REQUIRED` 和 `CRITICAL` 的退出状态为 1。UDP 结果只检查本机套接字；还需要确认云平台与主机防火墙规则，并从客户端测试，才能证明端到端可达。
 

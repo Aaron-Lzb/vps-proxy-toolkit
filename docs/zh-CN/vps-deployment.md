@@ -2,6 +2,8 @@
 
 [English AWS reference](../aws-deployment.md) | 简体中文
 
+本指南采用域名和 Certbot。无需域名的 OCI Osaka 参考方案见[无域名指南](domain-free-deployment.md)。
+
 ## 说明
 
 本文以 AWS EC2 作为已经测试的参考环境，面向第一次部署 VPS 服务的用户。AWS 不是必需条件；使用其他 Linux VPS 时，可以把 Security Group、Elastic IP 等名称替换为该平台对应的云防火墙和静态公网 IP 产品。

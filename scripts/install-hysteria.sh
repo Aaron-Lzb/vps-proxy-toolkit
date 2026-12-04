@@ -19,6 +19,14 @@ readonly CHECK_COMMAND="/usr/local/bin/hysteria-check"
 readonly UPDATE_SCRIPT="${SCRIPT_DIR}/update-tools.sh"
 readonly UPDATE_COMMAND="/usr/local/bin/hysteria-update"
 
+deployment_mode=domain
+if [[ $# -eq 1 && $1 == --domain-free ]]; then
+  deployment_mode=domain-free
+elif [[ $# -ne 0 ]]; then
+  printf 'Usage: sudo bash scripts/install-hysteria.sh [--domain-free]\n' >&2
+  exit 1
+fi
+
 installer_file=""
 service_template=""
 config_existed_before=0
@@ -99,7 +107,13 @@ apt-get update
 printf '\n[2/6] Installing required packages...\n'
 # Do not run a full distribution upgrade here. Operators should review system
 # upgrades separately so this installer does not make unrelated package changes.
-DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates certbot curl dnsutils iproute2 wget
+packages=(ca-certificates curl dnsutils iproute2 wget)
+if [[ ${deployment_mode} == domain ]]; then
+  packages+=(certbot)
+else
+  packages+=(openssl)
+fi
+DEBIAN_FRONTEND=noninteractive apt-get install -y "${packages[@]}"
 
 printf '\n[3/6] Installing Hysteria2 with the upstream installer...\n'
 if [[ -e "${CONFIG_FILE}" ]]; then
@@ -187,6 +201,16 @@ else
 fi
 
 printf '\nInstallation preparation completed.\n'
+if [[ ${deployment_mode} == domain-free ]]; then
+  printf '\nDomain-free setup:\n'
+  printf '1. Generate a certificate in a new directory:\n'
+  printf '   sudo bash scripts/generate-pinned-cert.sh /etc/hysteria/tls-pinned\n'
+  printf '2. Fill in private credentials in a copy of configs/hysteria/config.domain-free.example.yaml.\n'
+  printf '3. Follow docs/domain-free-deployment.md to install the configuration, start Hysteria2, and pin the certificate on clients.\n'
+  printf '4. Check the server: sudo vpn-check\n'
+  exit 0
+fi
+
 printf '\nNext steps:\n'
 printf '1. Obtain a TLS certificate for YOUR_DOMAIN with Certbot.\n'
 printf '2. Copy configs/hysteria/config.example.yaml to %s.\n' "${CONFIG_FILE}"
