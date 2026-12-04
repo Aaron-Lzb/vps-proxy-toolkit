@@ -9,6 +9,21 @@ readonly REPOSITORY_ROOT
 readonly CHECK_STATUS_SCRIPT="${REPOSITORY_ROOT}/scripts/check-status.sh"
 readonly ANSI_PREFIX=$'\033['
 
+# Supply stable WARN and CRITICAL findings regardless of the runner's services.
+mock_bin="$(mktemp -d)"
+trap 'rm -f -- "${mock_bin}/systemctl" "${mock_bin}/ip"; rmdir -- "${mock_bin}"' EXIT
+cat >"${mock_bin}/systemctl" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == show ]]; then printf 'not-found\n'; fi
+exit 1
+EOF
+cat >"${mock_bin}/ip" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "${mock_bin}/systemctl" "${mock_bin}/ip"
+export PATH="${mock_bin}:${PATH}"
+
 contains_ansi() {
   [[ $1 == *"${ANSI_PREFIX}"* ]]
 }
@@ -49,7 +64,7 @@ if grep -q 'util-linux' <<<"$(script --version 2>&1)"; then
   )
   for expected_sequence in "${expected_sequences[@]}"; do
     if [[ ${tty_output} != *"${expected_sequence}"* ]]; then
-      printf 'TTY output is missing an expected semantic color sequence.\n' >&2
+      printf 'TTY output is missing semantic color sequence %q.\n' "${expected_sequence}" >&2
       exit 1
     fi
   done
