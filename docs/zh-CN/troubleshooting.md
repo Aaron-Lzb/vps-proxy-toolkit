@@ -4,6 +4,8 @@
 
 以下 DNS 和 Certbot 排查步骤适用于域名模式。无域名模式直接检查公网 IPv4，并用 `sudo vpn-check` 核对证书是否过期及磁盘指纹是否与客户端一致。换证后按[无域名指南](domain-free-deployment.md)更新所有客户端。
 
+如果巡检报告布局有歧义，请先核对是否同时安装了标准与旧 OCI 单元。标准路径仅用于下文示例。旧布局请按实际服务名和配置路径检查，避免覆盖原配置。详见[维护指南](vpn-maintenance.md)。
+
 ## 排查原则
 
 检查 Hysteria2 和可选的 Xray 服务时可运行 `sudo vpn-check`；`hysteria-check` 仍然可用。共享脚本也可显示 vnStat 网卡流量。Xray 支持路径、更新命令与统计限制见 [VPN 维护说明](vpn-maintenance.md)。

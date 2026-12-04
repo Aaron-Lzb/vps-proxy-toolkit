@@ -139,7 +139,7 @@ Hysteria2 is responsible for:
 - Transporting proxy traffic with QUIC over UDP
 - Listening on the configured server port
 
-The server paths remain:
+The standard installer uses the paths below. The checker discovers the legacy OCI layout from systemd and the running arguments. See the [maintenance guide](vpn-maintenance.md).
 
 ```text
 /usr/local/bin/hysteria

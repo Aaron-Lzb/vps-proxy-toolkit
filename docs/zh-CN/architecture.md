@@ -139,7 +139,7 @@ Hysteria2 负责：
 - 通过 QUIC 和 UDP 传输代理流量
 - 在配置端口监听
 
-服务端路径保持：
+标准安装使用以下路径。旧 OCI 布局由巡检按实际 systemd 单元及主进程参数识别，详见[维护指南](vpn-maintenance.md)。
 
 ```text
 /usr/local/bin/hysteria
