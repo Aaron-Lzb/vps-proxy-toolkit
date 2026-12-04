@@ -32,7 +32,7 @@ Xray 诊断适用于已有部署；本项目不安装 Xray。
 
 ## 项目状态
 
-当前开发版本为 **v2.0.0**，待验收。最新正式版本为 [v1.6.0](https://github.com/Aaron-Lzb/vps-proxy-toolkit/releases/tag/v1.6.0)。参见 [v2.0.0 发布说明草稿及验收清单](docs/release-v2.0.0.md#简体中文)。
+当前版本为 **v2.0.0**。参见[发布说明及验收记录](docs/release-v2.0.0.md#简体中文)。
 
 **v1.4.0 - 全局维护命令** 会把只读状态检查安装为 `hysteria-check`，日常维护无需先进入项目目录。命令通常会自动检测 VPS 公网 IPv4，也保留手工传入地址的方式。
 
@@ -319,7 +319,7 @@ sudo hysteria-update
 
 更新器维护 `/usr/local/bin/hysteria-check`，并确保 `/usr/local/bin/vpn-check` 链接到它。它从官方 `Aaron-Lzb/vps-proxy-toolkit` 仓库下载 `scripts/check-status.sh` 到临时文件，验证 Bash shebang 和语法后才替换已安装命令；VPS 无需长期保留 repository checkout。
 
-更新器跟随仓库 `main` 分支，可能获取比最新正式版本更新的维护代码。验收本地 v2.0.0 时，请按维护指南从待验收的仓库副本直接安装巡检脚本。该操作不会更新已安装的 Hysteria2 服务端程序，也不会改变项目 `VERSION`。
+更新器跟随仓库 `main` 分支，可能获取比最新正式版本更新的维护代码。该操作不会更新已安装的 Hysteria2 服务端程序，也不会改变项目 `VERSION`。
 
 已安装旧版 updater 的用户应从可信的仓库副本中按[维护指南](docs/zh-CN/vpn-maintenance.md#仅升级维护工具)一次性安装最新的 `scripts/update-tools.sh`；仅更新巡检脚本不会更新 updater 本身。
 已有仓库副本可能仍使用原来的目录名，无需更改本地目录名。

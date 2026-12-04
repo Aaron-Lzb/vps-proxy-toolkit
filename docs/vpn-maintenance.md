@@ -14,7 +14,7 @@ The diagnostics support `hysteria-server.service`, `/usr/local/bin/hysteria`, `/
 
 ## Upgrade maintenance tools only
 
-Existing domain deployments can keep their server configuration, Certbot hook and clients. To update only the tools, use a trusted checkout of the intended version. For acceptance, use the local candidate checkout. For a rollback, use the previous trusted checkout and repeat the same commands.
+Existing domain deployments can keep their server configuration, Certbot hook and clients. To update only the tools, use a trusted checkout of the intended version. For a rollback, use the previous trusted checkout and repeat the same commands.
 
 ```bash
 sudo install -m 0755 scripts/check-status.sh /usr/local/bin/hysteria-check
@@ -23,7 +23,7 @@ sudo ln -sfn hysteria-check /usr/local/bin/vpn-check
 sudo vpn-check
 ```
 
-For routine use, `sudo hysteria-update` refreshes the shared script and ensures the alias exists. Its source is GitHub `main`. During local candidate or rollback testing, retain the manually installed checker so the updater does not replace it with the current remote copy. The checkout can be removed afterward. `hysteria-check [PUBLIC_IP]` and repository invocation remain supported. Use `vpn-check <PUBLIC_IP>` if automatic detection fails.
+For routine use, `sudo hysteria-update` refreshes the shared script and ensures the alias exists. Its source is GitHub `main`. After rolling back, retain the manually installed checker so the updater does not replace it with the current remote copy. The checkout can be removed afterward. `hysteria-check [PUBLIC_IP]` and repository invocation remain supported. Use `vpn-check <PUBLIC_IP>` if automatic detection fails.
 
 All diagnostics remain read-only, including Xray `run -test`. No configuration or raw journal entries are printed. Log summaries cover error-level entries available in the last 24 hours; missing retention cannot prove an error-free period. CPU load and uptime are informational; memory warns at 90%, disk at 80% and becomes critical at 90%. Unreadable certificates or hidden listener ownership produce warnings. Missing local APT metadata is informational. The security check counts entries marked `-security` in the cached list of upgradable packages. Exit code 0 means no warnings/critical findings; 1 means attention is needed. Colors follow TTY, `NO_COLOR` and `TERM=dumb` behavior.
 

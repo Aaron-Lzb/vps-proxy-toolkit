@@ -32,7 +32,7 @@ Deploy Hysteria2 on a VPS and connect using any compatible Hysteria2 client. Sha
 
 ## Status
 
-Development version: **v2.0.0** (pending acceptance). Latest published release: [v1.6.0](https://github.com/Aaron-Lzb/vps-proxy-toolkit/releases/tag/v1.6.0). See the [v2.0.0 draft notes and acceptance checklist](docs/release-v2.0.0.md).
+Current version: **v2.0.0**. See the [release notes and validation record](docs/release-v2.0.0.md).
 
 **v1.4.0 - Global Maintenance Command** installs the read-only status helper as `hysteria-check`, so routine checks work from any directory. The command normally detects the VPS public IPv4 automatically and retains an optional manual form.
 
@@ -296,7 +296,7 @@ sudo hysteria-update
 
 The updater maintains `/usr/local/bin/hysteria-check` and ensures `/usr/local/bin/vpn-check` links to it. It downloads `scripts/check-status.sh` from the official `Aaron-Lzb/vps-proxy-toolkit` repository into a temporary file, validates the Bash shebang and syntax, and replaces the installed command only after validation succeeds. The repository checkout does not need to remain on the VPS.
 
-The updater follows the repository `main` branch. It may install maintenance changes ahead of the latest release. For local v2.0.0 acceptance, install the checker directly from the candidate checkout using the maintenance guide. This does not update the installed Hysteria2 server binary or change the project `VERSION`.
+The updater follows the repository `main` branch. It may install maintenance changes ahead of the latest release. This does not update the installed Hysteria2 server binary or change the project `VERSION`.
 
 Existing installations with an older updater should install the current `scripts/update-tools.sh` once from a trusted checkout, using the commands in the [maintenance guide](docs/vpn-maintenance.md#upgrade-maintenance-tools-only). Updating only the check script does not update the updater itself.
 An existing checkout may still use its previous directory name; changing that local directory name is not required.

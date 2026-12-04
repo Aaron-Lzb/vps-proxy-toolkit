@@ -14,7 +14,7 @@ Hysteria2 使用 UDP 443；独立安装的 Xray VLESS + REALITY 使用 TCP 443�
 
 ## 仅升级维护工具
 
-现有域名部署可以保留服务端配置、Certbot 钩子和客户端。只升级工具时，从目标版本的可信仓库副本运行以下命令。验收时使用本地候选版本，回滚时在上一个可信版本的副本中重复相同步骤。
+现有域名部署可以保留服务端配置、Certbot 钩子和客户端。只升级工具时，从目标版本的可信仓库副本运行以下命令。回滚时在上一个可信版本的副本中重复相同步骤。
 
 ```bash
 sudo install -m 0755 scripts/check-status.sh /usr/local/bin/hysteria-check
@@ -23,7 +23,7 @@ sudo ln -sfn hysteria-check /usr/local/bin/vpn-check
 sudo vpn-check
 ```
 
-日常可用 `sudo hysteria-update` 更新共享脚本并确保别名存在。更新源是 GitHub `main`。本地候选版本或回滚验收期间，保留手动安装的脚本，避免更新器将其替换为远程版本。之后可以删除仓库副本。`hysteria-check [PUBLIC_IP]` 和仓库调用继续兼容；自动检测失败时使用 `vpn-check <PUBLIC_IP>`。
+日常可用 `sudo hysteria-update` 更新共享脚本并确保别名存在。更新源是 GitHub `main`。回滚后，保留手动安装的脚本，避免更新器将其替换为远程版本。之后可以删除仓库副本。`hysteria-check [PUBLIC_IP]` 和仓库调用继续兼容；自动检测失败时使用 `vpn-check <PUBLIC_IP>`。
 
 所有诊断均只读，包括 Xray `run -test`。不输出配置或日志原文。日志摘要统计最近 24 小时内可用的错误级别记录；历史保留不足不能证明期间没有错误。CPU 负载和运行时间仅供参考；内存达到 90% 警告，磁盘达到 80% 警告、90% 严重。证书文件不可读或无法查看监听进程归属时会警告。缺少本地 APT 元数据时仅提示信息。安全更新检查统计本地可升级软件包列表中含 `-security` 的条目。退出码 0 表示没有警告或严重问题，1 表示需要关注。颜色遵循 TTY、`NO_COLOR` 和 `TERM=dumb` 规则。
 
