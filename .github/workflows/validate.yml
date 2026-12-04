@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - codex/release-v2.0.0
 
   pull_request:
     branches:
@@ -27,7 +28,7 @@ jobs:
 
       - name: Check shell syntax
         run: |
-          bash -n scripts/*.sh tests/*.sh
+          for file in scripts/*.sh tests/*.sh; do bash -n "$file" || exit; done
 
       - name: Run ShellCheck
         run: |

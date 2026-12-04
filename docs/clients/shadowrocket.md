@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/clients/shadowrocket.md)
 
+The node fields below cover Mode A. For a domain-free endpoint, confirm that the installed build enforces the leaf certificate pin using the [client verification steps](../domain-free-deployment.md).
+
 ## Scope
 
 Shadowrocket is one compatible Hysteria2 client documented by this project. The VPS deployment itself is client-neutral; this guide covers only the included Shadowrocket node and split-routing example.

@@ -4,7 +4,7 @@
 
 ## 概览
 
-本项目在 Linux VPS 上部署 Hysteria2 代理服务，并使用 TLS、Certbot 和 systemd 管理服务端。客户端属于独立层：只要当前版本实现了本项目所需的 Hysteria2 连接字段，就可以使用同一台服务器。
+本项目在 Linux VPS 上部署 Hysteria2 代理服务，并使用 TLS 和 systemd 管理服务端。客户端属于独立层：只要当前版本实现了本项目所需的 Hysteria2 连接字段，就可以使用同一台服务器。
 
 项目还可诊断独立安装的 TCP 443 Xray 服务，与 UDP 443 的 Hysteria2 并存；项目不安装 Xray。`vpn-check` 和 `hysteria-check` 共用巡检脚本，并可选提供 vnStat 网卡流量统计。支持路径及限制见 [VPN 维护说明](vpn-maintenance.md)。
 
@@ -14,10 +14,12 @@ AWS EC2 是最初的 VPS 测试参考，不是必需基础设施。Shadowrocket 
 
 - 支持 Hysteria2 的客户端
 - 通过 QUIC 和 UDP 443 建立的 Hysteria2 加密代理连接
-- 指向服务器的 `YOUR_DOMAIN`
+- 域名模式使用指向服务器的 `YOUR_DOMAIN`，无域名模式直接使用公网 IPv4
 - 具有公网地址的 Ubuntu VPS
-- 由 Certbot 管理的 Let's Encrypt TLS 证书
+- TLS 证书由 Certbot 续期，或由部署者生成并在客户端固定指纹
 - 运行 Hysteria2 的 systemd 服务
+
+[域名模式](beginner-guide.md)以 AWS Tokyo 为参考。[无域名模式](domain-free-deployment.md)以 OCI Osaka 为参考，用自签名 ECDSA P-256 证书及客户端 SHA-256 指纹。以下流程图以域名模式为例。
 
 ## 总体架构
 
@@ -70,7 +72,7 @@ AWS EC2 是最初的 VPS 测试参考，不是必需基础设施。Shadowrocket 
 合适的 VPS 环境应支持：
 
 - Ubuntu 22.04 或 24.04
-- 本指南的部署使用公网 IPv4 和指向该地址的 DNS A 记录
+- 公网 IPv4，采用域名模式时另配置 DNS A 记录
 - 入站 UDP 443
 - SSH 管理
 - Certbot 验证方式需要时可用的 TCP 80
@@ -109,9 +111,9 @@ Linux VPS
 
 客户端连接和 TLS 证书都使用该域名。以后迁移服务器时，通常可以通过更新 DNS 完成切换。
 
-### Let's Encrypt 与 Certbot
+### TLS 证书生命周期
 
-TLS 用于服务器身份认证和加密通信。Certbot 负责申请和续期证书。
+TLS 用于服务器身份认证和加密通信。模式 A 由 Certbot 申请和续期 Let's Encrypt 证书。模式 B 由部署者更换自签名证书并同步所有客户端的指纹，详见[换证步骤](domain-free-deployment.md#5-维护证书)。
 
 ```text
 Certbot 完成续期
@@ -157,7 +159,7 @@ sudo systemctl status hysteria-server
 
 ## 客户端层
 
-兼容客户端需要支持 Hysteria2 和以下字段：
+兼容客户端需要支持 Hysteria2。模式 B 还要求客户端强制校验叶证书指纹，并直接连接公网 IPv4。模式 A 使用以下字段：
 
 - 服务器：`YOUR_DOMAIN`
 - UDP 端口：`443`
@@ -242,7 +244,7 @@ Hysteria2 服务端不绑定客户端品牌；客户端专用示例存放在明�
 
 ### 可靠
 
-使用 systemd 管理服务，使用 Certbot deploy hook 加载续期证书。
+使用 systemd 管理服务。模式 A 通过续期钩子加载新证书，模式 B 在计划维护窗口内换证。
 
 ### 可维护
 

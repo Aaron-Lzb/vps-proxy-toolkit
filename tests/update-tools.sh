@@ -167,7 +167,7 @@ if [[ ${EUID} -ne 0 ]]; then
   [[ ${root_output} == *"Run: sudo hysteria-update"* ]] || fail "sudo guidance is missing"
   contains_ansi "${root_output}" && fail "non-TTY updater output contains ANSI escapes"
 
-  if script --version 2>&1 | grep -q 'util-linux'; then
+  if grep -q 'util-linux' <<<"$(script --version 2>&1)"; then
     printf -v updater_command '%q' "${installed_updater}"
     tty_output="$(env -u NO_COLOR TERM=xterm script -qec "${updater_command}" /dev/null 2>&1 || true)"
     [[ ${tty_output} == *$'\033[31m[ERROR]\033[0m'* ]] || fail "TTY error color is missing"

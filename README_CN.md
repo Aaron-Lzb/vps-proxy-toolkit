@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Aaron-Lzb/vps-proxy-toolkit)](LICENSE)
 [![Validation](https://github.com/Aaron-Lzb/vps-proxy-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/Aaron-Lzb/vps-proxy-toolkit/actions/workflows/validate.yml)
 
-自建 VPS 代理工具集，支持 Hysteria2 部署、Xray 运行状态诊断、TLS 证书维护和可选的 vnStat 流量监控。
+自建 VPS 代理工具集，支持域名与无域名两种 Hysteria2 部署、Xray 运行状态诊断、TLS 证书维护和可选的 vnStat 流量监控。
 
 Xray 诊断适用于已有部署；本项目不安装 Xray。
 
@@ -15,6 +15,7 @@ Xray 诊断适用于已有部署；本项目不安装 Xray。
 ## 导航
 
 - [项目状态](#项目状态)
+- [部署模式](#部署模式)
 - [项目特点](#项目特点)
 - [系统架构](#系统架构)
 - [零基础使用说明](#零基础使用说明)
@@ -31,18 +32,27 @@ Xray 诊断适用于已有部署；本项目不安装 Xray。
 
 ## 项目状态
 
-当前版本：**v1.6.0**
+当前开发版本为 **v2.0.0**，待验收。最新正式版本为 [v1.6.0](https://github.com/Aaron-Lzb/vps-proxy-toolkit/releases/tag/v1.6.0)。参见 [v2.0.0 发布说明草稿及验收清单](docs/release-v2.0.0.md#简体中文)。
 
 **v1.4.0 - 全局维护命令** 会把只读状态检查安装为 `hysteria-check`，日常维护无需先进入项目目录。命令通常会自动检测 VPS 公网 IPv4，也保留手工传入地址的方式。
 
 v1.5.0 新增统一的只读 Hysteria2 与 Xray 巡检命令 `sudo vpn-check`，包括监听进程归属、系统资源、路由及不显示原文的日志摘要。支持范围与现有部署升级方式见 [VPN 维护与 Xray](docs/zh-CN/vpn-maintenance.md)。
+
+## 部署模式
+
+| 模式 | Hysteria2 地址 | 证书校验 | 参考部署 |
+| --- | --- | --- | --- |
+| A · [域名部署](docs/zh-CN/beginner-guide.md) | 有 A 记录的域名，UDP 443 | 公开 CA 和匹配的 TLS 名称。Certbot 使用 TCP 80 上的 HTTP-01 为 Let's Encrypt 证书续期。 | AWS Tokyo |
+| B · [无域名部署](docs/zh-CN/domain-free-deployment.md) | 稳定公网 IPv4，UDP 443 | 固定 ECDSA P-256 自签名叶证书的 SHA-256 指纹，换证时同步更新客户端指纹。 | OCI Osaka |
+
+两种模式均使用 Ubuntu、systemd 和基于密码的 Hysteria2 认证。已有的 Xray VLESS + REALITY 可在任一模式下独立使用 TCP 443。需要兼容更多客户端时选模式 A，所有客户端都能强制校验指纹时可选模式 B。
 
 ## 项目特点
 
 - 在自己的 Ubuntu VPS 上运行 Hysteria2 代理服务
 - 使用 QUIC、UDP 443 和 TLS
 - 使用 systemd 管理开机启动和异常恢复
-- 使用 Certbot 管理证书及续期钩子
+- 支持 Certbot 自动续期及续期钩子，也可使用自签名证书及客户端指纹校验
 - 通过 `vpn-check` 统一只读巡检 Hysteria2 和可选的 Xray，安装 vnStat 后可查看网卡流量
 - 提供全局 `hysteria-update` 安全更新项目维护工具
 - 服务端配置不绑定 VPS 提供商或客户端品牌
@@ -79,6 +89,8 @@ VPS 提供 Ubuntu、公网 IPv4 和防火墙；Hysteria2 负责认证及加密�
 本项目创建的是自用 Hysteria2 加密代理节点，不包含商业“机场”所需的用户系统、订阅、套餐、流量计费、支付或防滥用功能。
 
 ## 部署前准备
+
+以下准备和快速开始适用于模式 A。模式 B 请按[无域名指南](docs/zh-CN/domain-free-deployment.md)操作。
 
 需要准备：
 
@@ -240,7 +252,7 @@ auth:
 
 ## 证书自动续期
 
-安装 Certbot deploy hook：
+域名模式下，安装 Certbot deploy hook：
 
 证书续期由 Certbot 定时器自动处理，通常不需要手动执行 `certbot renew`。
 
@@ -285,7 +297,7 @@ sudo vpn-check
 hysteria-check <PUBLIC_IP>
 ```
 
-巡检会拒绝私网和特殊用途 IPv4。传入域名时，脚本检查 DNS 是否返回记录。巡检还会报告 TLS 证书剩余有效期、Certbot 定时器、重启需求和磁盘用量。安全更新检查使用已有的本地 APT 元数据。
+巡检会拒绝私网和特殊用途 IPv4。传入域名时，脚本检查 DNS 是否返回记录。巡检还会报告 TLS 证书剩余有效期、重启需求和磁盘用量。标准 Certbot 路径会检查续期定时器，自签名证书会显示 SHA-256 指纹。具备权限时还会检查 SSH 全局认证设置。安全更新检查使用已有的本地 APT 元数据。
 
 仓库开发和尚未重新运行安装脚本的已有部署仍可使用：
 
@@ -307,7 +319,7 @@ sudo hysteria-update
 
 更新器维护 `/usr/local/bin/hysteria-check`，并确保 `/usr/local/bin/vpn-check` 链接到它。它从官方 `Aaron-Lzb/vps-proxy-toolkit` 仓库下载 `scripts/check-status.sh` 到临时文件，验证 Bash shebang 和语法后才替换已安装命令；VPS 无需长期保留 repository checkout。
 
-当前 updater 跟随仓库 `main` 分支，而不是最新的已标记 Release，因此可能获取比当前稳定版本更新、但已经过验证的维护工具代码。该操作不会更新已安装的 Hysteria2 服务端程序，也不会改变项目 `VERSION`。
+更新器跟随仓库 `main` 分支，可能获取比最新正式版本更新的维护代码。验收本地 v2.0.0 时，请按维护指南从待验收的仓库副本直接安装巡检脚本。该操作不会更新已安装的 Hysteria2 服务端程序，也不会改变项目 `VERSION`。
 
 已安装旧版 updater 的用户应从可信的仓库副本中按[维护指南](docs/zh-CN/vpn-maintenance.md#仅升级维护工具)一次性安装最新的 `scripts/update-tools.sh`；仅更新巡检脚本不会更新 updater 本身。
 已有仓库副本可能仍使用原来的目录名，无需更改本地目录名。
@@ -317,7 +329,7 @@ sudo hysteria-update
 遇到问题时按以下顺序检查：
 
 ```text
-DNS 解析
+DNS 解析（域名模式）或公网 IPv4（无域名模式）
   -> 云防火墙和主机防火墙
   -> UDP 443
   -> systemd 服务
@@ -335,24 +347,29 @@ vps-proxy-toolkit/
 ├── .github/workflows/validate.yml
 ├── configs/
 │   ├── hysteria/config.example.yaml
+│   ├── hysteria/config.domain-free.example.yaml
 │   ├── shadowrocket/Hysteria2-Split-Routing.conf
 │   └── systemd/hysteria-server.service
 ├── docs/
 │   ├── architecture.md
 │   ├── aws-deployment.md
 │   ├── beginner-guide.md
+│   ├── domain-free-deployment.md
+│   ├── release-v2.0.0.md
 │   ├── troubleshooting.md
 │   ├── vpn-maintenance.md
 │   ├── clients/shadowrocket.md
 │   └── zh-CN/
 │       ├── architecture.md
 │       ├── beginner-guide.md
+│       ├── domain-free-deployment.md
 │       ├── vps-deployment.md
 │       ├── troubleshooting.md
 │       ├── vpn-maintenance.md
 │       └── clients/shadowrocket.md
 ├── scripts/
 │   ├── check-status.sh
+│   ├── generate-pinned-cert.sh
 │   ├── install-hysteria.sh
 │   ├── restart-hysteria-after-renew.sh
 │   └── update-tools.sh
@@ -372,7 +389,9 @@ vps-proxy-toolkit/
 中文：
 
 - [中文项目主页](README_CN.md)
-- [零基础使用说明](docs/zh-CN/beginner-guide.md)
+- [域名部署新手指南](docs/zh-CN/beginner-guide.md)
+- [无域名部署](docs/zh-CN/domain-free-deployment.md)
+- [VPN 维护和升级](docs/zh-CN/vpn-maintenance.md)
 - [系统架构](docs/zh-CN/architecture.md)
 - [VPS 部署指南](docs/zh-CN/vps-deployment.md)
 - [故障排查指南](docs/zh-CN/troubleshooting.md)
@@ -381,7 +400,9 @@ vps-proxy-toolkit/
 English:
 
 - [English README](README.md)
-- [Beginner setup guide](docs/beginner-guide.md)
+- [Domain-based beginner guide](docs/beginner-guide.md)
+- [Domain-free deployment](docs/domain-free-deployment.md)
+- [VPN maintenance and upgrade](docs/vpn-maintenance.md)
 - [System architecture](docs/architecture.md)
 - [AWS reference VPS deployment](docs/aws-deployment.md)
 - [Troubleshooting guide](docs/troubleshooting.md)
@@ -390,6 +411,7 @@ English:
 配置参考：
 
 - [Hysteria2 服务端配置](configs/hysteria/config.example.yaml)
+- [无域名 Hysteria2 服务端配置](configs/hysteria/config.domain-free.example.yaml)
 - [systemd 服务](configs/systemd/hysteria-server.service)
 - [Shadowrocket 分流示例](configs/shadowrocket/Hysteria2-Split-Routing.conf)
 

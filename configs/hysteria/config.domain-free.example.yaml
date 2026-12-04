@@ -1,0 +1,11 @@
+# Copy to a private server config and replace the username and password.
+listen: :443
+
+tls:
+  cert: /etc/hysteria/tls-pinned/cert.pem
+  key: /etc/hysteria/tls-pinned/key.pem
+
+auth:
+  type: userpass
+  userpass:
+    YOUR_USERNAME: YOUR_PASSWORD

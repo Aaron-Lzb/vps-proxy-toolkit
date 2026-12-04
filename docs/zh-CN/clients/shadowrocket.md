@@ -2,6 +2,8 @@
 
 [English](../../clients/shadowrocket.md) | 简体中文
 
+以下节点字段适用于域名模式。无域名模式需要验证当前版本是否强制校验叶证书指纹，见[客户端校验步骤](../domain-free-deployment.md)。
+
 ## 文档范围
 
 Shadowrocket 是本项目记录的一种 Hysteria2 兼容客户端。VPS 服务端部署保持客户端中立；本文只说明项目现有的 Shadowrocket 节点和分流示例。

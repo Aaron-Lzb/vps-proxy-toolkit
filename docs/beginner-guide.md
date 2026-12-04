@@ -2,6 +2,8 @@
 
 English | [简体中文](zh-CN/beginner-guide.md)
 
+This guide covers Mode A with a domain. For a public IPv4 and a pinned certificate, use the [domain-free guide](domain-free-deployment.md).
+
 Start here even if you have never bought a VPS or domain or used Linux, DNS, or SSH. Complete each section, check the result, then continue. If a command fails, stop at that step.
 
 > This project builds a personal encrypted proxy server, sometimes informally called a “VPN node.” It is not a traditional full-network VPN or a commercial proxy-service management system. It does not provide registration, subscriptions, plans, billing, payments, or abuse prevention. Use it within local law and provider terms.
